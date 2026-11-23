@@ -785,10 +785,87 @@ legend::before {
 
 .photo-phase-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  flex-wrap: wrap;
   margin-bottom: 1rem;
+}
+
+.photo-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.photo-section-header h2,
+.photo-phase-header h3 {
+  margin: 0 0 0.3rem;
+}
+
+.photo-section-header p {
+  margin: 0;
+}
+
+.photo-pdf-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.photo-pdf-count {
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.15);
+  padding: 0.1rem 0.45rem;
+  font-size: 0.75rem;
+}
+
+.photo-pdf-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.photo-pdf-button:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 3px;
+}
+
+.photo-pdf-progress {
+  color: #1d4ed8;
+  font-size: 0.9rem;
+}
+
+.photo-pdf-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: photo-pdf-spin 0.8s linear infinite;
+}
+
+@keyframes photo-pdf-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-pdf-spinner { animation: none; }
+}
+
+@media (max-width: 600px) {
+  .photo-section-header > .photo-pdf-button {
+    width: 100%;
+  }
+
+  .photo-phase-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .upload-form {

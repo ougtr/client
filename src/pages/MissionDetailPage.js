@@ -13,6 +13,7 @@ import {
   downloadMissionPdfBlob,
 } from '../api/missions';
 import PhotoGallery from '../components/PhotoGallery';
+import PhotoPdfButton from '../components/PhotoPdfButton';
 import DocumentList from '../components/DocumentList';
 import StatusBadge from '../components/StatusBadge';
 import { MISSION_STATUSES, PHOTO_LABELS, DAMAGE_TYPE_OPTIONS } from '../constants';
@@ -268,6 +269,7 @@ const MissionDetailPage = () => {
   const [documentUploading, setDocumentUploading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingHonoraires, setExportingHonoraires] = useState(false);
+  const [exportingPhotoPhase, setExportingPhotoPhase] = useState(null);
   const [damages, setDamages] = useState([]);
   const [damageTotals, setDamageTotals] = useState(DEFAULT_DAMAGE_TOTALS);
   const [labors, setLabors] = useState([]);
@@ -575,6 +577,21 @@ const MissionDetailPage = () => {
 
   const handleExportReport = async () =>
     downloadMissionPdf('report', `rapport-mission-${id}.pdf`, setExporting, 'Export PDF termine.', 'Export impossible');
+
+  const handleExportPhotos = async (phase = null) => {
+    if (exportingPhotoPhase !== null) {
+      return;
+    }
+    const selection = phase || 'toutes';
+    await downloadMissionPdf(
+      'photos-report',
+      `photos-mission-${id}-${selection}.pdf`,
+      (busy) => setExportingPhotoPhase(busy ? selection : null),
+      'PDF des photos telecharge.',
+      'Telechargement des photos impossible',
+      phase ? { phase } : null
+    );
+  };
 
   const openHonorairesDialog = () => {
     setHonorairesFormError('');
@@ -1039,7 +1056,22 @@ const MissionDetailPage = () => {
       </section>
 
       <section className="card">
-        <h2>Photos</h2>
+        <div className="photo-section-header">
+          <div>
+            <h2>Photos</h2>
+            <p className="muted">Un PDF pour toutes les phases ou pour une seule phase.</p>
+          </div>
+          <PhotoPdfButton
+            all
+            count={photosAvant.length + photosEnCours.length + photosApres.length}
+            busy={exportingPhotoPhase === 'toutes'}
+            disabled={exportingPhotoPhase !== null}
+            onClick={() => handleExportPhotos()}
+          />
+        </div>
+        {exportingPhotoPhase !== null && (
+          <p className="photo-pdf-progress" role="status">Preparation du PDF des photos, veuillez patienter…</p>
+        )}
         {photoActionError && <div className="alert alert-error">{photoActionError}</div>}
         {canManageAttachments ? (
           <form className="upload-form" onSubmit={handleUploadPhotos}>
@@ -1103,8 +1135,17 @@ const MissionDetailPage = () => {
         <div className="photo-phase-grid">
           <div className="photo-phase-card">
             <div className="photo-phase-header">
-              <h3>Phase &laquo; Avant &raquo;</h3>
-              <span className="muted">{photosAvant.length} fichier(s)</span>
+              <div>
+                <h3>Phase &laquo; Avant &raquo;</h3>
+                <span className="muted">{photosAvant.length} fichier(s)</span>
+              </div>
+              <PhotoPdfButton
+                count={photosAvant.length}
+                phaseLabel="Avant"
+                busy={exportingPhotoPhase === 'avant'}
+                disabled={exportingPhotoPhase !== null}
+                onClick={() => handleExportPhotos('avant')}
+              />
             </div>
             <PhotoGallery
               photos={photosAvant}
@@ -1114,8 +1155,17 @@ const MissionDetailPage = () => {
           </div>
           <div className="photo-phase-card">
             <div className="photo-phase-header">
-              <h3>Phase &laquo; En cours &raquo;</h3>
-              <span className="muted">{photosEnCours.length} fichier(s)</span>
+              <div>
+                <h3>Phase &laquo; En cours &raquo;</h3>
+                <span className="muted">{photosEnCours.length} fichier(s)</span>
+              </div>
+              <PhotoPdfButton
+                count={photosEnCours.length}
+                phaseLabel="En cours"
+                busy={exportingPhotoPhase === 'en_cours'}
+                disabled={exportingPhotoPhase !== null}
+                onClick={() => handleExportPhotos('en_cours')}
+              />
             </div>
             <PhotoGallery
               photos={photosEnCours}
@@ -1125,8 +1175,17 @@ const MissionDetailPage = () => {
           </div>
           <div className="photo-phase-card">
             <div className="photo-phase-header">
-              <h3>Phase &laquo; Apres &raquo;</h3>
-              <span className="muted">{photosApres.length} fichier(s)</span>
+              <div>
+                <h3>Phase &laquo; Apres &raquo;</h3>
+                <span className="muted">{photosApres.length} fichier(s)</span>
+              </div>
+              <PhotoPdfButton
+                count={photosApres.length}
+                phaseLabel="Apres"
+                busy={exportingPhotoPhase === 'apres'}
+                disabled={exportingPhotoPhase !== null}
+                onClick={() => handleExportPhotos('apres')}
+              />
             </div>
             <PhotoGallery
               photos={photosApres}
