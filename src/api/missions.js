@@ -1,4 +1,5 @@
 import { API_URL, request } from './http';
+import { getSessionToken } from './session';
 
 const buildQueryString = (filters = {}) => {
   const params = new URLSearchParams();
@@ -17,7 +18,7 @@ export const listMissions = (token, filters) =>
 export const downloadMissionsExport = async (token) => {
   const response = await fetch(`${API_URL}/missions/export`, {
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${getSessionToken(token)}`,
     },
   });
 
@@ -94,7 +95,7 @@ export const deleteMissionDocument = (token, missionId, documentId) =>
 export const deleteMission = (token, id) =>
   request(`/missions/${id}`, { method: 'DELETE', token });
 
-export const downloadMissionPdfBlob = async (
+const downloadMissionFileBlob = async (
   token,
   id,
   endpoint,
@@ -105,7 +106,7 @@ export const downloadMissionPdfBlob = async (
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${getSessionToken(token)}`,
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -130,3 +131,8 @@ export const downloadMissionPdfBlob = async (
 
   return response.blob();
 };
+
+export const downloadMissionPdfBlob = downloadMissionFileBlob;
+
+export const downloadMissionPhotosZipBlob = (token, id, phase = null) =>
+  downloadMissionFileBlob(token, id, 'photos-archive', { queryParams: phase ? { phase } : null });

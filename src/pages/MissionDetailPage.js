@@ -11,6 +11,7 @@ import {
   uploadMissionDocuments,
   deleteMissionDocument,
   downloadMissionPdfBlob,
+  downloadMissionPhotosZipBlob,
 } from '../api/missions';
 import PhotoGallery from '../components/PhotoGallery';
 import PhotoPdfButton from '../components/PhotoPdfButton';
@@ -21,6 +22,17 @@ import ToastStack from '../components/ToastStack';
 import SkeletonBlock from '../components/SkeletonBlock';
 
 const formatStatusLabel = (status) => status.replace(/_/g, ' ');
+
+const saveDownloadedFile = (blob, filename) => {
+  const blobUrl = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(blobUrl);
+};
 
 const isVatEnabled = (value) => {
   if (typeof value === 'boolean') {
@@ -270,6 +282,8 @@ const MissionDetailPage = () => {
   const [exporting, setExporting] = useState(false);
   const [exportingHonoraires, setExportingHonoraires] = useState(false);
   const [exportingPhotoPhase, setExportingPhotoPhase] = useState(null);
+  const [exportingPhotoZipPhase, setExportingPhotoZipPhase] = useState(null);
+  const photoDownloadBusy = exportingPhotoPhase !== null || exportingPhotoZipPhase !== null;
   const [damages, setDamages] = useState([]);
   const [damageTotals, setDamageTotals] = useState(DEFAULT_DAMAGE_TOTALS);
   const [labors, setLabors] = useState([]);
@@ -541,14 +555,7 @@ const MissionDetailPage = () => {
     setLoadingState(true);
     try {
       const blob = await downloadMissionPdfBlob(token, id, endpoint, { queryParams });
-      const blobUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(blobUrl);
+      saveDownloadedFile(blob, filename);
       await fetchMission({ showLoading: false });
       pushToast('success', successMessage);
     } catch (err) {
@@ -579,7 +586,7 @@ const MissionDetailPage = () => {
     downloadMissionPdf('report', `rapport-mission-${id}.pdf`, setExporting, 'Export PDF termine.', 'Export impossible');
 
   const handleExportPhotos = async (phase = null) => {
-    if (exportingPhotoPhase !== null) {
+    if (photoDownloadBusy) {
       return;
     }
     const selection = phase || 'toutes';
@@ -591,6 +598,22 @@ const MissionDetailPage = () => {
       'Telechargement des photos impossible',
       phase ? { phase } : null
     );
+  };
+
+  const handleExportPhotosZip = async (phase = null) => {
+    if (photoDownloadBusy) return;
+    setExportingPhotoZipPhase(phase || 'toutes');
+    setPhotoActionError('');
+    try {
+      const blob = await downloadMissionPhotosZipBlob(token, id, phase);
+      saveDownloadedFile(blob, `photos-mission-${id}-${phase || 'toutes'}.zip`);
+      pushToast('success', 'ZIP des photos telecharge.');
+    } catch (err) {
+      setPhotoActionError(err.message || 'Telechargement du ZIP impossible');
+      pushToast('error', err.message || 'Telechargement du ZIP impossible');
+    } finally {
+      setExportingPhotoZipPhase(null);
+    }
   };
 
   const openHonorairesDialog = () => {
@@ -1059,18 +1082,28 @@ const MissionDetailPage = () => {
         <div className="photo-section-header">
           <div>
             <h2>Photos</h2>
-            <p className="muted">Un PDF pour toutes les phases ou pour une seule phase.</p>
+            <p className="muted">PDF ou ZIP pour toutes les phases ou pour une seule phase. Le ZIP conserve le format des photos.</p>
           </div>
-          <PhotoPdfButton
-            all
-            count={photosAvant.length + photosEnCours.length + photosApres.length}
-            busy={exportingPhotoPhase === 'toutes'}
-            disabled={exportingPhotoPhase !== null}
-            onClick={() => handleExportPhotos()}
-          />
+          <div className="photo-download-actions">
+            <PhotoPdfButton
+              all
+              count={photosAvant.length + photosEnCours.length + photosApres.length}
+              busy={exportingPhotoPhase === 'toutes'}
+              disabled={photoDownloadBusy}
+              onClick={() => handleExportPhotos()}
+            />
+            <PhotoPdfButton
+              all
+              format="ZIP"
+              count={photosAvant.length + photosEnCours.length + photosApres.length}
+              busy={exportingPhotoZipPhase === 'toutes'}
+              disabled={photoDownloadBusy}
+              onClick={() => handleExportPhotosZip()}
+            />
+          </div>
         </div>
-        {exportingPhotoPhase !== null && (
-          <p className="photo-pdf-progress" role="status">Preparation du PDF des photos, veuillez patienter…</p>
+        {photoDownloadBusy && (
+          <p className="photo-pdf-progress" role="status">Preparation du {exportingPhotoZipPhase !== null ? 'ZIP' : 'PDF'} des photos, veuillez patienter…</p>
         )}
         {photoActionError && <div className="alert alert-error">{photoActionError}</div>}
         {canManageAttachments ? (
@@ -1139,13 +1172,14 @@ const MissionDetailPage = () => {
                 <h3>Phase &laquo; Avant &raquo;</h3>
                 <span className="muted">{photosAvant.length} fichier(s)</span>
               </div>
-              <PhotoPdfButton
-                count={photosAvant.length}
-                phaseLabel="Avant"
-                busy={exportingPhotoPhase === 'avant'}
-                disabled={exportingPhotoPhase !== null}
-                onClick={() => handleExportPhotos('avant')}
-              />
+              <div className="photo-download-actions">
+                <PhotoPdfButton count={photosAvant.length} phaseLabel="Avant"
+                  busy={exportingPhotoPhase === 'avant'} disabled={photoDownloadBusy}
+                  onClick={() => handleExportPhotos('avant')} />
+                <PhotoPdfButton format="ZIP" count={photosAvant.length} phaseLabel="Avant"
+                  busy={exportingPhotoZipPhase === 'avant'} disabled={photoDownloadBusy}
+                  onClick={() => handleExportPhotosZip('avant')} />
+              </div>
             </div>
             <PhotoGallery
               photos={photosAvant}
@@ -1159,13 +1193,14 @@ const MissionDetailPage = () => {
                 <h3>Phase &laquo; En cours &raquo;</h3>
                 <span className="muted">{photosEnCours.length} fichier(s)</span>
               </div>
-              <PhotoPdfButton
-                count={photosEnCours.length}
-                phaseLabel="En cours"
-                busy={exportingPhotoPhase === 'en_cours'}
-                disabled={exportingPhotoPhase !== null}
-                onClick={() => handleExportPhotos('en_cours')}
-              />
+              <div className="photo-download-actions">
+                <PhotoPdfButton count={photosEnCours.length} phaseLabel="En cours"
+                  busy={exportingPhotoPhase === 'en_cours'} disabled={photoDownloadBusy}
+                  onClick={() => handleExportPhotos('en_cours')} />
+                <PhotoPdfButton format="ZIP" count={photosEnCours.length} phaseLabel="En cours"
+                  busy={exportingPhotoZipPhase === 'en_cours'} disabled={photoDownloadBusy}
+                  onClick={() => handleExportPhotosZip('en_cours')} />
+              </div>
             </div>
             <PhotoGallery
               photos={photosEnCours}
@@ -1179,13 +1214,14 @@ const MissionDetailPage = () => {
                 <h3>Phase &laquo; Apres &raquo;</h3>
                 <span className="muted">{photosApres.length} fichier(s)</span>
               </div>
-              <PhotoPdfButton
-                count={photosApres.length}
-                phaseLabel="Apres"
-                busy={exportingPhotoPhase === 'apres'}
-                disabled={exportingPhotoPhase !== null}
-                onClick={() => handleExportPhotos('apres')}
-              />
+              <div className="photo-download-actions">
+                <PhotoPdfButton count={photosApres.length} phaseLabel="Apres"
+                  busy={exportingPhotoPhase === 'apres'} disabled={photoDownloadBusy}
+                  onClick={() => handleExportPhotos('apres')} />
+                <PhotoPdfButton format="ZIP" count={photosApres.length} phaseLabel="Apres"
+                  busy={exportingPhotoZipPhase === 'apres'} disabled={photoDownloadBusy}
+                  onClick={() => handleExportPhotosZip('apres')} />
+              </div>
             </div>
             <PhotoGallery
               photos={photosApres}

@@ -810,6 +810,20 @@ legend::before {
   margin: 0;
 }
 
+.photo-download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.photo-phase-header .photo-download-actions {
+  width: 100%;
+}
+
+.photo-phase-header .photo-download-actions > .btn {
+  flex: 1;
+}
+
 .photo-pdf-button {
   display: inline-flex;
   align-items: center;
@@ -859,7 +873,8 @@ legend::before {
 }
 
 @media (max-width: 600px) {
-  .photo-section-header > .photo-pdf-button {
+  .photo-section-header > .photo-download-actions,
+  .photo-section-header .photo-pdf-button {
     width: 100%;
   }
 

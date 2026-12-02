@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { login as apiLogin } from '../api/auth';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { login as apiLogin, refreshSession } from '../api/auth';
 
 const AuthContext = createContext(null);
 
@@ -40,6 +40,52 @@ export const AuthProvider = ({ children }) => {
   const logout = useCallback(() => {
     saveSession(null, null);
   }, [saveSession]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    let disposed = false;
+    let renewing = false;
+    let lastActivity = Date.now();
+    let lastRefresh = 0;
+    let lastAttempt = 0;
+
+    const renew = async () => {
+      const now = Date.now();
+      if (document.visibilityState === 'hidden' || renewing || now - lastActivity > 5 * 60 * 1000 ||
+        now - lastRefresh < 15 * 60 * 1000 || now - lastAttempt < 60 * 1000) return;
+      const currentToken = localStorage.getItem(TOKEN_KEY);
+      if (!currentToken) return;
+      renewing = true;
+      lastAttempt = now;
+      try {
+        const data = await refreshSession(currentToken);
+        if (!disposed && localStorage.getItem(TOKEN_KEY) === currentToken) {
+          // Keep the context token stable: changing it reloads mission forms and their unsaved inputs.
+          localStorage.setItem(TOKEN_KEY, data.token);
+        }
+        lastRefresh = Date.now();
+      } catch (error) {
+        // Network failures are retried during activity; HTTP 401 keeps the existing logout behavior.
+      } finally {
+        renewing = false;
+      }
+    };
+    const noteActivity = () => {
+      lastActivity = Date.now();
+      renew();
+    };
+    const events = ['pointerdown', 'keydown', 'scroll', 'touchstart', 'focus'];
+    events.forEach((event) => window.addEventListener(event, noteActivity, { passive: true }));
+    document.addEventListener('visibilitychange', noteActivity);
+    const interval = window.setInterval(renew, 60 * 1000);
+    renew();
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+      events.forEach((event) => window.removeEventListener(event, noteActivity));
+      document.removeEventListener('visibilitychange', noteActivity);
+    };
+  }, [token]);
 
   const value = useMemo(
     () => ({
