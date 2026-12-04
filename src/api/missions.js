@@ -54,19 +54,42 @@ export const updateMissionStatus = (token, id, statut) =>
 export const updateMissionReglement = (token, id, regle) =>
   request(`/missions/${id}/reglement`, { method: 'PATCH', body: { regle }, token });
 
-export const uploadMissionPhotos = (token, id, files, { phase, label }) => {
-  const formData = new FormData();
-  files.forEach((file) => formData.append('photos', file));
-  formData.append('phase', phase);
-  formData.append('label', label);
-
-  return request(`/missions/${id}/photos`, {
-    method: 'POST',
-    body: formData,
-    token,
-    isFormData: true,
-  });
+export const uploadMissionPhotos = async (token, id, files, { phase, label, onProgress, onBatchSaved } = {}) => {
+  if (!files.length || files.length > 40) throw new Error('Selectionnez entre 1 et 40 photos');
+  let uploadedCount = 0;
+  let response;
+  try {
+    for (let offset = 0; offset < files.length;) {
+      const batch = [];
+      let batchBytes = 0;
+      while (offset < files.length && batch.length < 5) {
+        const file = files[offset];
+        if (batch.length && batchBytes + file.size > 12 * 1024 * 1024) break;
+        batch.push(file);
+        batchBytes += file.size;
+        offset += 1;
+      }
+      const formData = new FormData();
+      batch.forEach((file) => formData.append('photos', file));
+      formData.append('phase', phase || 'avant');
+      formData.append('label', label || '');
+      response = await request(`/missions/${id}/photos`, {
+        method: 'POST', body: formData, token, isFormData: true,
+      });
+      uploadedCount += batch.length;
+      if (onBatchSaved) onBatchSaved(response);
+      if (onProgress) onProgress(uploadedCount, files.length);
+    }
+    return response;
+  } catch (error) {
+    if (error.status === 413) error.message = 'Photos trop volumineuses pour le serveur. Choisissez des images moins lourdes.';
+    error.uploadedCount = uploadedCount;
+    throw error;
+  }
 };
+
+export const updateMissionPhotoLabel = (token, missionId, photoId, label) =>
+  request(`/missions/${missionId}/photos/${photoId}`, { method: 'PATCH', body: { label }, token });
 
 export const deleteMissionPhoto = (token, missionId, photoId) =>
   request(`/missions/${missionId}/photos/${photoId}`, {

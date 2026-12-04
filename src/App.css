@@ -388,6 +388,17 @@
   gap: 1rem;
 }
 
+.mission-document-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  justify-content: flex-end;
+}
+
+.status-panel .mission-actions-toggle {
+  display: none;
+}
+
 .status-actions {
   display: flex;
   gap: 0.75rem;
@@ -771,25 +782,69 @@ legend::before {
 
 .photo-phase-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 1.5rem;
-  margin-top: 1.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
 }
 
 .photo-phase-card {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   border: 1px solid #e2e8f0;
-  border-radius: 1rem;
-  padding: 1rem;
+  border-radius: 0.7rem;
   background: #f8fafc;
 }
 
-.photo-phase-header {
-  display: flex;
+.photo-phase-card.is-open {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.photo-phase-toggle,
+.photo-phase-static {
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  margin-bottom: 1rem;
+  gap: 0 0.45rem;
+  min-width: 0;
+  min-height: 50px;
+  flex: 1;
+  padding: 0.35rem 0.65rem;
+  text-align: left;
+}
+
+.photo-phase-toggle {
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.photo-phase-toggle:hover {
+  background: #e0edff;
+}
+
+.photo-phase-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.photo-phase-count {
+  grid-column: 1;
+  font-size: 0.75rem;
+  color: #475569;
+}
+
+.photo-phase-chevron {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  color: #475569;
+}
+
+.photo-phase-toggle[aria-expanded='true'] .photo-phase-chevron {
+  transform: rotate(180deg);
 }
 
 .photo-section-header {
@@ -797,47 +852,58 @@ legend::before {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  gap: 0.5rem;
 }
 
 .photo-section-header h2,
-.photo-phase-header h3 {
-  margin: 0 0 0.3rem;
-}
-
-.photo-section-header p {
+.photo-pdf-progress {
   margin: 0;
 }
 
-.photo-download-actions {
+.mission-photos {
+  gap: 0.65rem;
+  scroll-margin-top: 1rem;
+}
+
+.photo-section-actions,
+.photo-export-buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.4rem;
 }
 
-.photo-phase-header .photo-download-actions {
-  width: 100%;
+.photo-export-panel:not([hidden]) {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding: 0.65rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.7rem;
+  background: #f8fafc;
 }
 
-.photo-phase-header .photo-download-actions > .btn {
-  flex: 1;
+.photo-export-panel .form-field {
+  min-width: 0;
 }
 
-.photo-pdf-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 44px;
-  white-space: nowrap;
+.mission-photos .photo-tool,
+.mission-photos .photo-pdf-button,
+.photo-import-form .upload-submit .btn {
+  width: auto;
+  min-height: 36px;
+  padding: 0.35rem 0.7rem;
+  border-radius: 0.55rem;
+  box-shadow: none;
+  font-size: 0.83rem;
 }
 
-.photo-pdf-count {
-  border-radius: 999px;
-  background: rgba(127, 127, 127, 0.15);
-  padding: 0.1rem 0.45rem;
-  font-size: 0.75rem;
+.mission-photos .btn-outline {
+  border-width: 1px;
+}
+
+.photo-import-form .upload-submit {
+  min-width: 0;
 }
 
 .photo-pdf-button:disabled {
@@ -872,17 +938,6 @@ legend::before {
   .photo-pdf-spinner { animation: none; }
 }
 
-@media (max-width: 600px) {
-  .photo-section-header > .photo-download-actions,
-  .photo-section-header .photo-pdf-button {
-    width: 100%;
-  }
-
-  .photo-phase-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .upload-form {
   display: flex;
   flex-direction: column;
@@ -913,8 +968,8 @@ legend::before {
 
 .photo-upload-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 0.65rem;
   align-items: end;
 }
 
@@ -1042,6 +1097,19 @@ legend::before {
 
   .brand {
     align-self: flex-start;
+    max-width: 100%;
+  }
+
+  .app-header .logo {
+    min-width: 0;
+  }
+
+  .app-header .logo img {
+    min-width: 0;
+    max-width: 58%;
+    height: auto;
+    max-height: 48px;
+    object-fit: contain;
   }
 
   .app-content {
@@ -1086,9 +1154,8 @@ legend::before {
 
 
 .photo-grid.thumbnails {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25rem;
-  justify-items: stretch;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr));
+  gap: 0.65rem;
 }
 
 .page {
@@ -1543,53 +1610,25 @@ legend::before {
   }
 }
 
-@media (max-width: 1200px) {
-  .photo-grid.thumbnails {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 900px) {
-  .photo-grid.thumbnails {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 540px) {
-  .photo-grid.thumbnails {
-    grid-template-columns: 1fr;
-  }
-}
-
 .photo-card {
   margin: 0;
   min-width: 0;
-  width: 100%;
-  height: 100%;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
   border: 1px solid #e2e8f0;
-  border-radius: 0.85rem;
-  background: #f8fafc;
-  padding-bottom: 0.75rem;
-  cursor: pointer;
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-}
-
-.photo-card:hover {
-  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.12);
-  transform: translateY(-2px);
+  border-radius: 0.65rem;
+  background: #fff;
 }
 
 .photo-thumb {
   position: relative;
+  display: block;
   width: 100%;
   aspect-ratio: 4 / 3;
-  border-radius: 0.75rem 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.6rem 0.6rem 0 0;
   overflow: hidden;
   background: #0f172a;
+  cursor: zoom-in;
 }
 
 .photo-thumb img {
@@ -1598,44 +1637,198 @@ legend::before {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.25s ease;
-}
-
-.photo-card:hover .photo-thumb img {
-  transform: scale(1.05);
-}
-
-.photo-delete {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  background: rgba(15, 23, 42, 0.8);
-  color: #ffffff;
-  border: none;
-  padding: 0.35rem 0.6rem;
-  border-radius: 0.6rem;
-  font-size: 0.75rem;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-}
-
-.photo-delete:hover {
-  background: rgba(30, 64, 175, 0.9);
-}
-
-.photo-delete:disabled {
-  background: rgba(148, 163, 184, 0.85);
-  cursor: wait;
 }
 
 .photo-meta-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.35rem 0.45rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: #1f2933;
 }
 
-.photo-meta-sub {
-  font-size: 0.8rem;
-  color: #64748b;
+.mission-photos .photo-camera-button {
+  flex: none;
+  min-height: 44px;
+  margin: 0.25rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.55rem;
+  box-shadow: none;
+  font-size: 0.82rem;
+}
+
+.photo-camera-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mission-camera {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  justify-content: center;
+  background: #0b1220;
+  color: #f8fafc;
+}
+
+.mission-camera-panel {
+  width: min(100%, 720px);
+  height: 100%;
+  height: 100dvh;
+  box-sizing: border-box;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: max(0.65rem, env(safe-area-inset-top)) 0.75rem max(0.65rem, env(safe-area-inset-bottom));
+}
+
+.mission-camera-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mission-camera-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #f8fafc;
+}
+
+.mission-camera-header h2::before {
+  content: none;
+}
+
+.mission-camera-header p {
+  margin: 0.15rem 0 0;
+  color: #cbd5e1;
+  font-size: 0.82rem;
+}
+
+.mission-camera-view {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-height: 72px;
+  background: #000000;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+.mission-camera-view video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.mission-camera-error {
+  padding: 0.5rem;
+  background: #7f1d1d;
+  border-radius: 0.6rem;
+}
+
+.mission-camera-shots {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  gap: 0.4rem;
+}
+
+.mission-camera-shot {
+  position: relative;
+  flex: 0 0 64px;
+  height: 64px;
+}
+
+.mission-camera-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0.5rem;
+}
+
+.mission-camera-shot button {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 0.5rem;
+  color: white;
+  background: rgba(15, 23, 42, 0.85);
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+.mission-camera-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 0.45rem;
+  background: #0b1220;
+}
+
+.mission-camera .btn {
+  min-height: 44px;
+  padding: 0.35rem 0.65rem;
+  box-shadow: none;
+  font-size: 0.85rem;
+}
+
+.mission-camera-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  flex: 1;
+  white-space: normal;
+}
+
+.photo-label-editor select {
+  width: 100%;
+  min-width: 0;
+}
+
+.photo-label-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.photo-preview .photo-modal-content {
+  max-width: min(640px, 96vw);
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  gap: 0.65rem;
+}
+
+.photo-preview .photo-modal-content img {
+  max-height: 48vh;
+  max-height: 48dvh;
+}
+
+.photo-preview :is(.photo-modal-close, .btn) {
+  min-height: 44px;
+  white-space: normal;
+  padding: 0.4rem 0.65rem;
+  box-shadow: none;
+}
+
+.photo-preview .photo-preview-edit,
+.photo-preview .photo-preview-delete {
+  align-self: flex-start;
+}
+
+.photo-preview .photo-modal-meta > * {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .photo-modal {
@@ -2215,24 +2408,22 @@ legend::before {
 }
 
 @media (max-width: 640px) {
-  .photo-card {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.85rem;
-  background: #f8fafc;
-  padding-bottom: 0.75rem;
-  cursor: pointer;
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-}
+  .mission-photos {
+    padding: 1rem 0.7rem 0.75rem;
+  }
 
-  .photo-delete {
-    padding: 0.25rem 0.45rem;
-    font-size: 0.7rem;
+  .mission-photos .photo-tool,
+  .mission-photos .photo-pdf-button,
+  .photo-import-form .upload-submit .btn {
+    min-height: 44px;
+  }
+
+  .photo-grid.thumbnails {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .photo-preview {
+    padding: 0.65rem;
   }
 
   .photo-modal-content {
@@ -2267,7 +2458,7 @@ legend::before {
   }
 
   .photo-phase-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .document-actions {
@@ -2335,6 +2526,30 @@ legend::before {
     padding: 0.5rem 0.9rem;
     min-height: 0;
     white-space: nowrap;
+  }
+
+  .mission-detail {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+
+  .mission-detail .page-header {
+    position: static;
+  }
+
+  .mission-detail .status-panel .mission-actions-toggle {
+    display: inline-flex;
+    min-height: 44px;
+    margin-inline-start: auto;
+  }
+
+  .mission-document-actions {
+    display: none;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .mission-document-actions.is-open {
+    display: flex;
   }
 
   .mission-title-row {
@@ -2426,19 +2641,17 @@ legend::before {
   }
 
   .mission-detail-action-bar {
-    flex-wrap: wrap;
+    padding-block: 0.4rem calc(0.4rem + env(safe-area-inset-bottom));
   }
 
   .mission-detail-action-bar .btn {
-    flex: 1 1 calc(50% - 0.35rem);
+    min-height: 44px;
+    box-shadow: none;
+    text-decoration: none;
   }
 
   .floating-action-spacer {
     height: 74px;
-  }
-
-  .mission-detail-action-spacer {
-    height: 126px;
   }
 
   .toast-stack {
@@ -2470,9 +2683,5 @@ legend::before {
   .floating-action-bar .btn {
     font-size: 0.8rem;
     padding: 0.5rem 0.45rem;
-  }
-
-  .mission-detail-action-spacer {
-    height: 122px;
   }
 }

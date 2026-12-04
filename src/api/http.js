@@ -1,3 +1,6 @@
+//à ne pas commité il faut le garder pour que l'application marche dans leserveur !!!!!!!!!!!!!!!!!!!!!
+import { getSessionToken } from './session';
+
 const API_URL =
   typeof window !== 'undefined'
     ? `${window.location.origin.replace(/\/$/, '')}/api`
@@ -23,7 +26,7 @@ const buildHeaders = (token, isFormData) => {
     headers['Content-Type'] = 'application/json';
   }
   if (token) {
-    headers.Authorization = `Bearer ${token}`;
+    headers.Authorization = `Bearer ${getSessionToken(token)}`;
   }
   return headers;
 };

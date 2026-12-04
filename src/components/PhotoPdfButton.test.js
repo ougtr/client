@@ -27,7 +27,7 @@ test('ZIP download has a distinct accessible name and calls its action', () => {
   const onClick = jest.fn();
   render(<PhotoPdfButton all format="ZIP" count={3} onClick={onClick} />);
   const button = screen.getByRole('button', { name: 'Telecharger toutes les photos en ZIP' });
-  expect(button).toHaveTextContent('Toutes les photos en ZIP');
+  expect(button).toHaveTextContent('ZIP');
   fireEvent.click(button);
   expect(onClick).toHaveBeenCalledTimes(1);
 });

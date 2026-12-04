@@ -1,92 +1,176 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ASSET_URL } from '../api/http';
+import { PHOTO_LABELS } from '../constants';
 
-const PhotoGallery = ({ photos = [], canDelete = false, onDelete }) => {
-  const [previewPhoto, setPreviewPhoto] = useState(null);
-  const [deletingId, setDeletingId] = useState(null);
+const PhotoGallery = ({ photos = [], canDelete = false, onDelete, canEditLabel = false, onUpdateLabel, labels = PHOTO_LABELS }) => {
+  const [previewPhotoId, setPreviewPhotoId] = useState(null);
+  const previewPhoto = photos.find((photo) => photo.id === previewPhotoId);
+  const previewOpen = Boolean(previewPhoto);
+  const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editedLabel, setEditedLabel] = useState('');
+  const [savingLabel, setSavingLabel] = useState(false);
+  const [labelError, setLabelError] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const closeRef = useRef(null);
+  const openerRef = useRef(null);
+  const editRef = useRef(null);
+  const selectRef = useRef(null);
+  const restoreEditFocus = useRef(false);
+  const busy = deleting || savingLabel;
 
   const sortedPhotos = useMemo(
     () => [...photos].sort((a, b) => new Date(b.uploadedAt || 0) - new Date(a.uploadedAt || 0)),
     [photos]
   );
 
-  const handleDelete = async (event, photo) => {
-    event.stopPropagation();
-    if (!onDelete || deletingId) {
-      return;
+  useEffect(() => {
+    if (!previewOpen) return;
+    const opener = openerRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [previewOpen]);
+
+  useEffect(() => {
+    if (editing && !busy) selectRef.current?.focus();
+    else if (!busy && restoreEditFocus.current) {
+      restoreEditFocus.current = false;
+      editRef.current?.focus();
     }
-    const confirmed = window.confirm('Supprimer cette photo ?');
-    if (!confirmed) {
-      return;
-    }
-    setDeletingId(photo.id);
+  }, [editing, busy]);
+
+  const openPreview = (event, photo) => {
+    openerRef.current = event.currentTarget;
+    setEditing(false);
+    setLabelError('');
+    setDeleteError('');
+    setPreviewPhotoId(photo.id);
+  };
+
+  const closePreview = () => {
+    if (!busy) setPreviewPhotoId(null);
+  };
+  const stopEditing = () => {
+    restoreEditFocus.current = true;
+    setEditing(false);
+  };
+
+  const handleDelete = async () => {
+    if (!onDelete || busy || !window.confirm('Supprimer cette photo ?')) return;
+    setDeleting(true);
+    setDeleteError('');
     try {
-      await onDelete(photo);
+      await onDelete(previewPhoto);
+    } catch (err) {
+      setDeleteError(err.message || 'Suppression impossible');
     } finally {
-      setDeletingId(null);
+      setDeleting(false);
     }
   };
 
-  if (!sortedPhotos.length) {
-    return <p>Aucune photo disponible.</p>;
-  }
+  const handleSaveLabel = async (event) => {
+    event.preventDefault();
+    if (!onUpdateLabel || busy) return;
+    setSavingLabel(true);
+    setLabelError('');
+    try {
+      await onUpdateLabel(previewPhoto, editedLabel);
+      stopEditing();
+    } catch (err) {
+      setLabelError(err.message || 'Modification impossible');
+    } finally {
+      setSavingLabel(false);
+    }
+  };
+
+  const handlePreviewKeys = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePreview();
+    }
+    if (event.key === 'Tab') {
+      const controls = event.currentTarget.querySelectorAll('button:not(:disabled), select:not(:disabled)');
+      if (!controls.length) {
+        event.preventDefault();
+        return;
+      }
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  };
+
+  if (!sortedPhotos.length) return null;
 
   return (
     <>
       <div className="photo-grid thumbnails">
-        {sortedPhotos.map((photo) => (
-          <figure key={photo.id} className="photo-card" onClick={() => setPreviewPhoto(photo)}>
-            <div className="photo-thumb">
-              <img
-                src={`${ASSET_URL}${photo.url}`}
-                alt={`Mission ${photo.missionId || photo.id} ${photo.phase || ''}`}
-              />
-              {canDelete && (
-                <button
-                  type="button"
-                  className="photo-delete"
-                  onClick={(event) => handleDelete(event, photo)}
-                  disabled={deletingId === photo.id}
-                >
-                  {deletingId === photo.id ? 'Suppression...' : 'Supprimer'}
-                </button>
-              )}
-            </div>
-            <figcaption>
-              <div className="photo-meta-main">{photo.label || 'Libelle non defini'}</div>
-              <div className="photo-meta-sub">Phase : {photo.phase || 'Non definie'}</div>
-              {photo.uploadedAt && (
-                <div className="photo-meta-sub">Ajoute le {new Date(photo.uploadedAt).toLocaleString()}</div>
-              )}
-            </figcaption>
+        {sortedPhotos.map((photo, index) => (
+          <figure key={photo.id} className="photo-card">
+            <button type="button" className="photo-thumb" aria-label={`Ouvrir la photo ${index + 1}${photo.label ? ` : ${photo.label}` : ''}`}
+              onClick={(event) => openPreview(event, photo)}>
+              <img src={`${ASSET_URL}${photo.url}`} alt="" loading="lazy" />
+            </button>
+            <figcaption className="photo-meta-main">{photo.label || 'Sans libellé'}</figcaption>
           </figure>
         ))}
       </div>
       {previewPhoto && (
-        <div className="photo-modal" role="dialog" aria-modal="true" onClick={() => setPreviewPhoto(null)}>
+        <div className="photo-modal photo-preview" role="dialog" aria-modal="true" aria-labelledby="photo-preview-title"
+          onClick={closePreview} onKeyDown={handlePreviewKeys}>
           <div className="photo-modal-content" onClick={(event) => event.stopPropagation()}>
-            <button type="button" className="photo-modal-close" onClick={() => setPreviewPhoto(null)}>
+            <button ref={closeRef} type="button" className="photo-modal-close" onClick={closePreview} disabled={busy}>
               Fermer
             </button>
-            <img
-              src={`${ASSET_URL}${previewPhoto.url}`}
-              alt={`Mission ${previewPhoto.missionId || previewPhoto.id}`}
-            />
+            <img src={`${ASSET_URL}${previewPhoto.url}`} alt={`Mission ${previewPhoto.missionId || previewPhoto.id}`} />
             <div className="photo-modal-meta">
-              <h3>{previewPhoto.label || 'Libelle non defini'}</h3>
-              <p>Phase : {previewPhoto.phase || 'Non definie'}</p>
-              {previewPhoto.uploadedAt && <p>Ajoute le {new Date(previewPhoto.uploadedAt).toLocaleString()}</p>}
+              <h3 id="photo-preview-title">{previewPhoto.label || 'Sans libellé'}</h3>
+              {previewPhoto.uploadedAt && <p>Ajoutée le {new Date(previewPhoto.uploadedAt).toLocaleString()}</p>}
             </div>
-            {canDelete && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={(event) => handleDelete(event, previewPhoto)}
-                disabled={deletingId === previewPhoto.id}
-              >
-                {deletingId === previewPhoto.id ? 'Suppression...' : 'Supprimer'}
+            {canEditLabel && onUpdateLabel && (
+              <button ref={editRef} className="btn btn-outline photo-preview-edit" type="button" disabled={busy}
+                aria-expanded={editing}
+                onClick={() => { setEditing(!editing); setEditedLabel(previewPhoto.label || ''); setLabelError(''); }}>
+                Modifier le libellé
               </button>
             )}
+            {editing && (
+              <form className="photo-label-editor" onSubmit={handleSaveLabel}>
+                <label className="form-field">
+                  <span>Libellé</span>
+                  <select ref={selectRef} value={editedLabel}
+                    onChange={(event) => setEditedLabel(event.target.value)} disabled={busy}>
+                    <option value="">Sans libellé</option>
+                    {previewPhoto.label && !labels.includes(previewPhoto.label) && <option value={previewPhoto.label}>{previewPhoto.label}</option>}
+                    {labels.map((label) => <option key={label} value={label}>{label}</option>)}
+                  </select>
+                </label>
+                {labelError && <p role="alert" className="text-danger">{labelError}</p>}
+                <div className="photo-label-actions">
+                  <button className="btn btn-primary" type="submit" disabled={busy}>
+                    {savingLabel ? 'Enregistrement...' : 'Enregistrer'}
+                  </button>
+                  <button className="btn btn-outline" type="button" disabled={busy} onClick={stopEditing}>Annuler</button>
+                </div>
+              </form>
+            )}
+            {!editing && canDelete && onDelete && (
+              <button type="button" className="btn btn-link text-danger photo-preview-delete" onClick={handleDelete} disabled={busy}>
+                {deleting ? 'Suppression...' : 'Supprimer'}
+              </button>
+            )}
+            {deleteError && <p role="alert" className="text-danger">{deleteError}</p>}
           </div>
         </div>
       )}

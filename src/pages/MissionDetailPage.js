@@ -7,6 +7,7 @@ import {
   updateMissionStatus,
   updateMissionReglement,
   uploadMissionPhotos,
+  updateMissionPhotoLabel,
   deleteMissionPhoto,
   uploadMissionDocuments,
   deleteMissionDocument,
@@ -14,6 +15,8 @@ import {
   downloadMissionPhotosZipBlob,
 } from '../api/missions';
 import PhotoGallery from '../components/PhotoGallery';
+import MissionPhotoCamera, { PhotoCameraButton } from '../components/MissionPhotoCamera';
+import { isMobileDevice } from '../utils/isMobileDevice';
 import PhotoPdfButton from '../components/PhotoPdfButton';
 import DocumentList from '../components/DocumentList';
 import StatusBadge from '../components/StatusBadge';
@@ -250,7 +253,12 @@ const DEFAULT_LABOR_TOTALS = {
   grandTotalTtc: 0,
 };
 
-const PHOTO_LABEL_PLACEHOLDER = '-';
+const PHOTO_LABEL_PLACEHOLDER = 'Sans libelle';
+const PHOTO_PHASES = [
+  { value: 'avant', label: 'Avant' },
+  { value: 'en_cours', label: 'En cours' },
+  { value: 'apres', label: 'Après' },
+];
 const DEFAULT_HONORAIRES_FORM = {
   honoraires: '',
   photos: '0',
@@ -269,6 +277,22 @@ const MissionDetailPage = () => {
   const [labelSearch, setLabelSearch] = useState('');
   const [photoLabel, setPhotoLabel] = useState('');
   const [uploadPhase, setUploadPhase] = useState('avant');
+  const [mobilePhotoCapture] = useState(isMobileDevice);
+  const [cameraPhase, setCameraPhase] = useState(null);
+  const [openPhotoPhase, setOpenPhotoPhase] = useState();
+  const [photoTools, setPhotoTools] = useState(null);
+  const [photoExportScope, setPhotoExportScope] = useState('toutes');
+  const [missionActionsOpen, setMissionActionsOpen] = useState(false);
+  const [selectedPhotoFiles, setSelectedPhotoFiles] = useState([]);
+  const [photoUploadProgress, setPhotoUploadProgress] = useState({ sent: 0, total: 0 });
+
+  useEffect(() => {
+    setCameraPhase(null);
+    setOpenPhotoPhase(undefined);
+    setPhotoTools(null);
+    setPhotoExportScope('toutes');
+    setMissionActionsOpen(false);
+  }, [id]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -281,9 +305,8 @@ const MissionDetailPage = () => {
   const [documentUploading, setDocumentUploading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingHonoraires, setExportingHonoraires] = useState(false);
-  const [exportingPhotoPhase, setExportingPhotoPhase] = useState(null);
-  const [exportingPhotoZipPhase, setExportingPhotoZipPhase] = useState(null);
-  const photoDownloadBusy = exportingPhotoPhase !== null || exportingPhotoZipPhase !== null;
+  const [exportingPhotoFormat, setExportingPhotoFormat] = useState(null);
+  const photoDownloadBusy = exportingPhotoFormat !== null;
   const [damages, setDamages] = useState([]);
   const [damageTotals, setDamageTotals] = useState(DEFAULT_DAMAGE_TOTALS);
   const [labors, setLabors] = useState([]);
@@ -455,36 +478,83 @@ const MissionDetailPage = () => {
 
   const handleUploadPhotos = async (event) => {
     event.preventDefault();
+    if (uploading) return;
+    const form = event.currentTarget;
     setPhotoActionError('');
-    const files = Array.from(event.target.photos.files || []);
+    const files = selectedPhotoFiles;
     if (!files.length) {
       setPhotoActionError('Selectionnez au moins une photo');
       return;
     }
 
-    if (!photoLabel || !availableLabels.includes(photoLabel)) {
+    if (files.length > 40) {
+      setPhotoActionError('Selectionnez au maximum 40 photos');
+      return;
+    }
+    if (photoLabel && !availableLabels.includes(photoLabel)) {
       setPhotoActionError('Veuillez choisir un libelle valide');
       return;
     }
 
     setUploading(true);
+    setPhotoUploadProgress({ sent: 0, total: files.length });
     try {
       const response = await uploadMissionPhotos(token, id, files, {
         phase: uploadPhase,
         label: photoLabel,
+        onProgress: (sent, total) => setPhotoUploadProgress({ sent, total }),
+        onBatchSaved: (data) => {
+          setPhotos(data.photos || []);
+          if (data.mission) setMission(data.mission);
+        },
       });
       setPhotos(response.photos || []);
       setMission(response.mission || mission);
-      event.target.reset();
+      form.reset();
+      setSelectedPhotoFiles([]);
       setUploadPhase('avant');
       setLabelSearch('');
       setPhotoLabel('');
+      setOpenPhotoPhase(uploadPhase);
       pushToast('success', 'Photos importees.');
     } catch (err) {
-      setPhotoActionError(err.message || 'Echec de lenvoi');
-      pushToast('error', err.message || 'Echec de lenvoi');
+      const sent = err.uploadedCount || 0;
+      setSelectedPhotoFiles(files.slice(sent));
+      if (form.elements.photos) form.elements.photos.value = '';
+      const message = sent > 0
+        ? `${sent}/${files.length} photos importees. ${files.length - sent} restent selectionnees. ${err.message || 'Echec de lenvoi'}`
+        : err.message || 'Echec de lenvoi';
+      setPhotoActionError(message);
+      pushToast('error', message);
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleCameraUpload = async (files, phase, onProgress) => {
+    if (files.length > 10) throw new Error('10 photos maximum par lot');
+    const response = await uploadMissionPhotos(token, id, files, {
+      phase,
+      label: '',
+      onProgress,
+      onBatchSaved: (data) => {
+        setPhotos(data.photos || []);
+        if (data.mission) setMission(data.mission);
+      },
+    });
+    setOpenPhotoPhase(phase);
+    pushToast('success', `${files.length} photo(s) envoyee(s).`);
+    return response;
+  };
+
+  const handleUpdatePhotoLabel = async (photo, label) => {
+    try {
+      const updated = await updateMissionPhotoLabel(token, id, photo.id, label);
+      setPhotos((current) => current.map((item) => item.id === updated.id ? { ...item, ...updated } : item));
+      pushToast('success', 'Libelle enregistre.');
+    } catch (err) {
+      pushToast('error', err.message || 'Modification du libelle impossible');
+      throw err;
     }
   };
 
@@ -585,34 +655,22 @@ const MissionDetailPage = () => {
   const handleExportReport = async () =>
     downloadMissionPdf('report', `rapport-mission-${id}.pdf`, setExporting, 'Export PDF termine.', 'Export impossible');
 
-  const handleExportPhotos = async (phase = null) => {
-    if (photoDownloadBusy) {
-      return;
-    }
-    const selection = phase || 'toutes';
-    await downloadMissionPdf(
-      'photos-report',
-      `photos-mission-${id}-${selection}.pdf`,
-      (busy) => setExportingPhotoPhase(busy ? selection : null),
-      'PDF des photos telecharge.',
-      'Telechargement des photos impossible',
-      phase ? { phase } : null
-    );
-  };
-
-  const handleExportPhotosZip = async (phase = null) => {
+  const handleExportPhotos = async (format, phase = null) => {
     if (photoDownloadBusy) return;
-    setExportingPhotoZipPhase(phase || 'toutes');
+    setExportingPhotoFormat(format);
     setPhotoActionError('');
     try {
-      const blob = await downloadMissionPhotosZipBlob(token, id, phase);
-      saveDownloadedFile(blob, `photos-mission-${id}-${phase || 'toutes'}.zip`);
-      pushToast('success', 'ZIP des photos telecharge.');
+      const blob = format === 'ZIP'
+        ? await downloadMissionPhotosZipBlob(token, id, phase)
+        : await downloadMissionPdfBlob(token, id, 'photos-report', { queryParams: phase ? { phase } : null });
+      saveDownloadedFile(blob, `photos-mission-${id}-${phase || 'toutes'}.${format.toLowerCase()}`);
+      pushToast('success', `${format} des photos téléchargé.`);
     } catch (err) {
-      setPhotoActionError(err.message || 'Telechargement du ZIP impossible');
-      pushToast('error', err.message || 'Telechargement du ZIP impossible');
+      const message = err.message || `Téléchargement du ${format} impossible`;
+      setPhotoActionError(message);
+      pushToast('error', message);
     } finally {
-      setExportingPhotoZipPhase(null);
+      setExportingPhotoFormat(null);
     }
   };
 
@@ -674,22 +732,23 @@ const MissionDetailPage = () => {
     );
   };
 
-  const canSubmitUpload = Boolean(photoLabel) && availableLabels.includes(photoLabel) && !uploading;
+  const canSubmitUpload = selectedPhotoFiles.length > 0 && selectedPhotoFiles.length <= 40 &&
+    (!photoLabel || availableLabels.includes(photoLabel)) && !uploading;
 
-  const photosAvant = useMemo(
-    () => photos.filter((photo) => (photo.phase || 'avant') === 'avant'),
+  const photoGroups = useMemo(
+    () => PHOTO_PHASES.map((phase) => ({
+      ...phase,
+      photos: photos.filter((photo) => (photo.phase || 'avant') === phase.value),
+    })),
     [photos]
   );
-
-  const photosEnCours = useMemo(
-    () => photos.filter((photo) => (photo.phase || 'avant') === 'en_cours'),
-    [photos]
-  );
-
-  const photosApres = useMemo(
-    () => photos.filter((photo) => (photo.phase || 'avant') === 'apres'),
-    [photos]
-  );
+  const populatedPhotoGroups = photoGroups.filter((group) => group.photos.length > 0);
+  const photoCount = populatedPhotoGroups.reduce((count, group) => count + group.photos.length, 0);
+  const visiblePhotoGroup = openPhotoPhase === undefined && !mobilePhotoCapture
+    ? populatedPhotoGroups[0]
+    : populatedPhotoGroups.find((group) => group.value === openPhotoPhase);
+  const exportGroup = populatedPhotoGroups.find((group) => group.value === photoExportScope);
+  const exportKey = exportGroup?.value || 'toutes';
 
   if (loading) {
     return (
@@ -766,41 +825,48 @@ const MissionDetailPage = () => {
         </div>
         <div className="status-panel">
           <StatusBadge statut={mission.statut} />
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={handleExportReport}
-            disabled={exporting}
-          >
-            {exporting ? 'Export...' : "Rapport d'expertise"}
+          <button type="button" className="btn btn-outline mission-actions-toggle"
+            aria-expanded={missionActionsOpen} aria-controls="mission-document-actions"
+            onClick={() => setMissionActionsOpen((open) => !open)}>
+            Actions du dossier
           </button>
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={openHonorairesDialog}
-            disabled={exportingHonoraires}
-          >
-            {exportingHonoraires ? 'Export...' : 'Note honoraires'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={() => navigate(`/missions/${mission.id}/preliminary-report-preview`)}
-          >
-            Rapport préliminaire
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={() => navigate(`/missions/${mission.id}/damage-notice-preview`)}
-          >
-            Avis dommages
-          </button>
-          {isManager && (
-            <button type="button" className="btn btn-primary" onClick={() => navigate(`/missions/${mission.id}/edit`)}>
-              Modifier
+          <div id="mission-document-actions" className={`mission-document-actions${missionActionsOpen ? ' is-open' : ''}`}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={handleExportReport}
+              disabled={exporting}
+            >
+              {exporting ? 'Export...' : "Rapport d'expertise"}
             </button>
-          )}
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={openHonorairesDialog}
+              disabled={exportingHonoraires}
+            >
+              {exportingHonoraires ? 'Export...' : 'Note honoraires'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => navigate(`/missions/${mission.id}/preliminary-report-preview`)}
+            >
+              Rapport préliminaire
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => navigate(`/missions/${mission.id}/damage-notice-preview`)}
+            >
+              Avis dommages
+            </button>
+            {isManager && (
+              <button type="button" className="btn btn-primary" onClick={() => navigate(`/missions/${mission.id}/edit`)}>
+                Modifier
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1078,159 +1144,154 @@ const MissionDetailPage = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card mission-photos" id="mission-photos" tabIndex={-1} aria-labelledby="mission-photos-title">
         <div className="photo-section-header">
-          <div>
-            <h2>Photos</h2>
-            <p className="muted">PDF ou ZIP pour toutes les phases ou pour une seule phase. Le ZIP conserve le format des photos.</p>
-          </div>
-          <div className="photo-download-actions">
-            <PhotoPdfButton
-              all
-              count={photosAvant.length + photosEnCours.length + photosApres.length}
-              busy={exportingPhotoPhase === 'toutes'}
-              disabled={photoDownloadBusy}
-              onClick={() => handleExportPhotos()}
-            />
-            <PhotoPdfButton
-              all
-              format="ZIP"
-              count={photosAvant.length + photosEnCours.length + photosApres.length}
-              busy={exportingPhotoZipPhase === 'toutes'}
-              disabled={photoDownloadBusy}
-              onClick={() => handleExportPhotosZip()}
-            />
+          <h2 id="mission-photos-title">Photos</h2>
+          <div className="photo-section-actions">
+            {canManageAttachments && !mobilePhotoCapture && (
+              <button type="button" className="btn btn-primary photo-tool"
+                aria-expanded={photoTools === 'import'} aria-controls="mission-photo-import"
+                onClick={() => setPhotoTools(photoTools === 'import' ? null : 'import')}>
+                {uploading ? 'Import en cours' : 'Importer des photos'}
+              </button>
+            )}
+            {photoCount > 0 && (
+              <button type="button" className="btn btn-outline photo-tool"
+                aria-expanded={photoTools === 'export'} aria-controls="mission-photo-export"
+                onClick={() => setPhotoTools(photoTools === 'export' ? null : 'export')}>
+                Exporter
+              </button>
+            )}
           </div>
         </div>
+        {canManageAttachments && !mobilePhotoCapture && (
+          <div id="mission-photo-import" hidden={photoTools !== 'import'}>
+            <form className="upload-form photo-import-form" onSubmit={handleUploadPhotos}>
+              <div className="upload-fields photo-upload-grid">
+                <label className="form-field">
+                  <span>Phase</span>
+                  <select value={uploadPhase} onChange={(event) => setUploadPhase(event.target.value)} disabled={uploading}>
+                    {PHOTO_PHASES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label className="form-field">
+                  <span>Rechercher un libelle</span>
+                  <input
+                    type="text"
+                    value={labelSearch}
+                    onChange={(event) => setLabelSearch(event.target.value)}
+                    placeholder="Filtrer les libelles..."
+                    disabled={uploading}
+                  />
+                </label>
+                <label className="form-field">
+                  <span>Libelle (facultatif)</span>
+                  <select
+                    name="photoLabel"
+                    value={filteredLabels.includes(photoLabel) ? photoLabel : ''}
+                    onChange={(event) => setPhotoLabel(event.target.value)}
+                    disabled={uploading}
+                  >
+                    <option value="">{PHOTO_LABEL_PLACEHOLDER}</option>
+                    {filteredLabels.length > 0 ? (
+                      filteredLabels.map((labelOption) => (
+                        <option key={labelOption} value={labelOption}>
+                          {labelOption}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="" disabled>
+                        Aucun libelle disponible
+                      </option>
+                    )}
+                  </select>
+                  {filteredLabels.length === 0 && (
+                    <small className="muted">Aucun libelle ne correspond a votre recherche.</small>
+                  )}
+                </label>
+                <label className="form-field file-field">
+                  <span>Ajouter des photos</span>
+                  <input name="photos" type="file" multiple accept="image/*" disabled={uploading}
+                    onChange={(event) => {
+                      const files = Array.from(event.target.files || []);
+                      setSelectedPhotoFiles(files);
+                      setPhotoActionError(files.length > 40 ? 'Selectionnez au maximum 40 photos' : '');
+                    }} />
+                  <small className="muted">40 photos maximum. {selectedPhotoFiles.length} selectionnee(s).</small>
+                </label>
+                <div className="upload-submit">
+                  <button type="submit" className="btn btn-primary" disabled={!canSubmitUpload}>
+                    {uploading ? `Envoi ${photoUploadProgress.sent}/${photoUploadProgress.total}...` : 'Importer'}
+                  </button>
+                </div>
+              </div>
+              {uploading && <p role="status" className="muted">{photoUploadProgress.sent}/{photoUploadProgress.total} photos envoyees. Gardez cette page ouverte.</p>}
+            </form>
+          </div>
+        )}
+        {photoCount > 0 && (
+          <div id="mission-photo-export" className="photo-export-panel" hidden={photoTools !== 'export'}>
+            <label className="form-field">
+              <span>Photos à exporter</span>
+              <select value={exportKey} onChange={(event) => setPhotoExportScope(event.target.value)} disabled={photoDownloadBusy}>
+                <option value="toutes">Toutes les phases</option>
+                {populatedPhotoGroups.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <div className="photo-export-buttons">
+              {['PDF', 'ZIP'].map((format) => (
+                <PhotoPdfButton key={format} all={!exportGroup} phaseLabel={exportGroup?.label} format={format}
+                  count={exportGroup?.photos.length ?? photoCount} busy={exportingPhotoFormat === format}
+                  disabled={photoDownloadBusy} onClick={() => handleExportPhotos(format, exportGroup?.value)} />
+              ))}
+            </div>
+          </div>
+        )}
         {photoDownloadBusy && (
-          <p className="photo-pdf-progress" role="status">Preparation du {exportingPhotoZipPhase !== null ? 'ZIP' : 'PDF'} des photos, veuillez patienter…</p>
+          <p className="photo-pdf-progress" role="status">Préparation du {exportingPhotoFormat} des photos…</p>
         )}
         {photoActionError && <div className="alert alert-error">{photoActionError}</div>}
-        {canManageAttachments ? (
-          <form className="upload-form" onSubmit={handleUploadPhotos}>
-            <div className="upload-fields photo-upload-grid">
-              <label className="form-field">
-                <span>Phase</span>
-                <select value={uploadPhase} onChange={(event) => setUploadPhase(event.target.value)}>
-                  <option value="avant">Avant</option>
-                  <option value="en_cours">En cours</option>
-                  <option value="apres">Apres</option>
-                </select>
-              </label>
-              <label className="form-field">
-                <span>Rechercher un libelle</span>
-                <input
-                  type="text"
-                  value={labelSearch}
-                  onChange={(event) => setLabelSearch(event.target.value)}
-                  placeholder="Filtrer les libelles..."
-                />
-              </label>
-              <label className="form-field">
-                <span>Libelle</span>
-                <select
-                  name="photoLabel"
-                  value={filteredLabels.includes(photoLabel) ? photoLabel : ''}
-                  onChange={(event) => setPhotoLabel(event.target.value)}
-                  required
-                >
-                  <option value="">{PHOTO_LABEL_PLACEHOLDER}</option>
-                  {filteredLabels.length > 0 ? (
-                    filteredLabels.map((labelOption) => (
-                      <option key={labelOption} value={labelOption}>
-                        {labelOption}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="" disabled>
-                      Aucun libelle disponible
-                    </option>
-                  )}
-                </select>
-                {filteredLabels.length === 0 && (
-                  <small className="muted">Aucun libelle ne correspond a votre recherche.</small>
-                )}
-              </label>
-              <label className="form-field file-field">
-                <span>Ajouter des photos</span>
-                <input name="photos" type="file" multiple accept="image/*" />
-              </label>
-              <div className="upload-submit">
-                <button type="submit" className="btn btn-primary" disabled={!canSubmitUpload}>
-                  {uploading ? 'Envoi...' : 'Importer'}
-                </button>
-              </div>
-            </div>
-          </form>
-        ) : (
-          <p className="muted">Seule la personne assignee (agent ou gestionnaire) ou un gestionnaire peut ajouter des photos.</p>
-        )}
         <div className="photo-phase-grid">
-          <div className="photo-phase-card">
-            <div className="photo-phase-header">
-              <div>
-                <h3>Phase &laquo; Avant &raquo;</h3>
-                <span className="muted">{photosAvant.length} fichier(s)</span>
+          {photoGroups.map(({ value, label, photos: phasePhotos }) => {
+            const isOpen = visiblePhotoGroup?.value === value;
+            const count = phasePhotos.length;
+            const title = (
+              <>
+                <span className="photo-phase-name">{label}</span>
+                <span className="photo-phase-count">{count} photo{count === 1 ? '' : 's'}</span>
+              </>
+            );
+            return (
+              <div key={value} className={`photo-phase-card${isOpen ? ' is-open' : ''}`}>
+                {count ? (
+                  <button type="button" className="photo-phase-toggle" aria-expanded={isOpen}
+                    aria-controls="mission-photo-gallery" onClick={() => setOpenPhotoPhase(isOpen ? null : value)}>
+                    {title}
+                    <svg className="photo-phase-chevron" width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                ) : <div className="photo-phase-static">{title}</div>}
+                {mobilePhotoCapture && canManageAttachments && (
+                  <PhotoCameraButton phaseLabel={label} onClick={() => setCameraPhase({ value, label })} />
+                )}
               </div>
-              <div className="photo-download-actions">
-                <PhotoPdfButton count={photosAvant.length} phaseLabel="Avant"
-                  busy={exportingPhotoPhase === 'avant'} disabled={photoDownloadBusy}
-                  onClick={() => handleExportPhotos('avant')} />
-                <PhotoPdfButton format="ZIP" count={photosAvant.length} phaseLabel="Avant"
-                  busy={exportingPhotoZipPhase === 'avant'} disabled={photoDownloadBusy}
-                  onClick={() => handleExportPhotosZip('avant')} />
-              </div>
-            </div>
-            <PhotoGallery
-              photos={photosAvant}
-              canDelete={canManageAttachments}
-              onDelete={canManageAttachments ? handleDeletePhoto : undefined}
-            />
-          </div>
-          <div className="photo-phase-card">
-            <div className="photo-phase-header">
-              <div>
-                <h3>Phase &laquo; En cours &raquo;</h3>
-                <span className="muted">{photosEnCours.length} fichier(s)</span>
-              </div>
-              <div className="photo-download-actions">
-                <PhotoPdfButton count={photosEnCours.length} phaseLabel="En cours"
-                  busy={exportingPhotoPhase === 'en_cours'} disabled={photoDownloadBusy}
-                  onClick={() => handleExportPhotos('en_cours')} />
-                <PhotoPdfButton format="ZIP" count={photosEnCours.length} phaseLabel="En cours"
-                  busy={exportingPhotoZipPhase === 'en_cours'} disabled={photoDownloadBusy}
-                  onClick={() => handleExportPhotosZip('en_cours')} />
-              </div>
-            </div>
-            <PhotoGallery
-              photos={photosEnCours}
-              canDelete={canManageAttachments}
-              onDelete={canManageAttachments ? handleDeletePhoto : undefined}
-            />
-          </div>
-          <div className="photo-phase-card">
-            <div className="photo-phase-header">
-              <div>
-                <h3>Phase &laquo; Apres &raquo;</h3>
-                <span className="muted">{photosApres.length} fichier(s)</span>
-              </div>
-              <div className="photo-download-actions">
-                <PhotoPdfButton count={photosApres.length} phaseLabel="Apres"
-                  busy={exportingPhotoPhase === 'apres'} disabled={photoDownloadBusy}
-                  onClick={() => handleExportPhotos('apres')} />
-                <PhotoPdfButton format="ZIP" count={photosApres.length} phaseLabel="Apres"
-                  busy={exportingPhotoZipPhase === 'apres'} disabled={photoDownloadBusy}
-                  onClick={() => handleExportPhotosZip('apres')} />
-              </div>
-            </div>
-            <PhotoGallery
-              photos={photosApres}
-              canDelete={canManageAttachments}
-              onDelete={canManageAttachments ? handleDeletePhoto : undefined}
-            />
-          </div>
+            );
+          })}
+        </div>
+        <div id="mission-photo-gallery" hidden={!visiblePhotoGroup}>
+          {visiblePhotoGroup && (
+            <PhotoGallery key={visiblePhotoGroup.value} photos={visiblePhotoGroup.photos}
+              labels={availableLabels} canEditLabel={canManageAttachments} onUpdateLabel={handleUpdatePhotoLabel}
+              canDelete={canManageAttachments} onDelete={canManageAttachments ? handleDeletePhoto : undefined} />
+          )}
         </div>
       </section>
+
+      {cameraPhase && canManageAttachments && (
+        <MissionPhotoCamera key={cameraPhase.value} phase={cameraPhase} onUpload={handleCameraUpload} onClose={() => setCameraPhase(null)} />
+      )}
 
       <section className="card">
         <h2>Documents</h2>
@@ -1326,41 +1387,11 @@ const MissionDetailPage = () => {
           </div>
         </div>
       )}
-      <div className="floating-action-spacer mission-detail-action-spacer" />
       <div className="floating-action-bar mission-detail-action-bar">
         <button type="button" className="btn btn-outline" onClick={() => navigate('/missions')}>
           Retour
         </button>
-        <button type="button" className="btn btn-primary" onClick={handleExportReport} disabled={exporting}>
-          {exporting ? 'Export...' : 'Rapport'}
-        </button>
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={() => navigate(`/missions/${mission.id}/preliminary-report-preview`)}
-        >
-          Préliminaire
-        </button>
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={() => navigate(`/missions/${mission.id}/damage-notice-preview`)}
-        >
-          Avis
-        </button>
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={openHonorairesDialog}
-          disabled={exportingHonoraires}
-        >
-          {exportingHonoraires ? 'Export...' : 'Honoraires'}
-        </button>
-        {isManager && (
-          <button type="button" className="btn btn-secondary" onClick={() => navigate(`/missions/${mission.id}/edit`)}>
-            Modifier
-          </button>
-        )}
+        <a href="#mission-photos" className="btn btn-primary">Photos</a>
       </div>
     </div>
   );
